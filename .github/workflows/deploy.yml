@@ -61,6 +61,39 @@ jobs:
 
           ls -lh _site _site/assets _site/assets/fonts
 
+      - name: Add live share URLs
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          live_url = 'https://ngmisl.github.io/seyaj-al-amal-llc/'
+          og_image = live_url + 'assets/og-image.jpg'
+          alt = 'A freshly waterproofed white rooftop in Dubai with the city skyline in the distance'
+          p = Path('_site/index.html')
+          html = p.read_text(encoding='utf-8')
+          html = html.replace(
+              '<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">',
+              '<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">\n  <link rel="canonical" href="' + live_url + '">'
+          )
+          html = html.replace(
+              '<!-- LIVE_URL_META -->',
+              '<meta property="og:url" content="' + live_url + '">\n'
+              '  <meta property="og:image" content="' + og_image + '">\n'
+              '  <meta property="og:image:type" content="image/jpeg">\n'
+              '  <meta property="og:image:width" content="1200">\n'
+              '  <meta property="og:image:height" content="630">\n'
+              '  <meta property="og:image:alt" content="' + alt + '">'
+          )
+          html = html.replace(
+              '<!-- LIVE_TWITTER_IMAGE -->',
+              '<meta name="twitter:image" content="' + og_image + '">\n'
+              '  <meta name="twitter:image:alt" content="' + alt + '">'
+          )
+          assert 'LIVE_URL_META' not in html and 'LIVE_TWITTER_IMAGE' not in html and live_url in html and og_image in html
+          p.write_text(html, encoding='utf-8')
+          PY
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
