@@ -1,0 +1,81 @@
+name: Deploy site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build static site
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site/assets/fonts
+          cp index.html styles.css script.js _site/
+          cp assets/favicon.svg _site/assets/favicon.svg
+          touch _site/.nojekyll
+
+          # Self-hosted fonts
+          curl -fsSL --retry 3 'https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggexSg.woff2' -o _site/assets/fonts/manrope-latin.woff2
+          curl -fsSL --retry 3 'https://fonts.gstatic.com/s/instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zAjjH7M.woff2' -o _site/assets/fonts/instrument-serif-italic-latin.woff2
+          curl -fsSL --retry 3 'https://fonts.gstatic.com/s/instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-6zUTjg.woff2' -o _site/assets/fonts/instrument-serif-latin.woff2
+
+          # Trade images
+          curl -fsSL --retry 3 'https://www.codebuff.com/api/v1/generate-image/7b7a33e2-ea7c-4eca-9230-8346f56f73d8.jpg' -o /tmp/rooftop.png
+          curl -fsSL --retry 3 'https://www.codebuff.com/api/v1/generate-image/0446aefa-d9aa-4010-88b4-da6441883f70.jpg' -o /tmp/tank.png
+          curl -fsSL --retry 3 'https://www.codebuff.com/api/v1/generate-image/a1ef3fea-3e74-4294-aa0c-7cdd2b5536d2.jpg' -o /tmp/painted.png
+
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          out = Path('_site/assets')
+          for src, name, quality in [
+              ('/tmp/rooftop.png', 'rooftop-waterproofing.jpg', 84),
+              ('/tmp/tank.png', 'tank-lining.jpg', 83),
+              ('/tmp/painted.png', 'painted-building.jpg', 84),
+          ]:
+              im = Image.open(src).convert('RGB')
+              im.save(out / name, 'JPEG', quality=quality, optimize=True, progressive=True)
+
+          roof = Image.open(out / 'rooftop-waterproofing.jpg')
+          og = roof.crop((24, 92, 1224, 722)).resize((1200, 630), Image.LANCZOS)
+          og.save(out / 'og-image.jpg', 'JPEG', quality=86, optimize=True, progressive=True)
+          PY
+
+          ls -lh _site _site/assets _site/assets/fonts
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
